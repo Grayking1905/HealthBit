@@ -4,5 +4,6 @@
         "**/node_modules/**",
         "**/.gradle/**"
     ],
-    "gradle.nestedProjects": false
+    "gradle.nestedProjects": false,
+    "java.configuration.updateBuildConfiguration": "interactive"
 }

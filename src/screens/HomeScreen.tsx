@@ -3,13 +3,14 @@
  * Rebuilt for modern clean design
  */
 
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Text, View, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CleanCard } from '../components/CleanCard';
 import { useTheme } from '../theme';
 import { typography } from '../theme/typography';
 import { mockUser } from '../data/mockData';
+import { healthSyncService } from '../services/sync/HealthSyncService';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 interface HomeScreenProps {
@@ -18,6 +19,19 @@ interface HomeScreenProps {
 
 export function HomeScreen({ navigation }: HomeScreenProps) {
   const { colors, radii } = useTheme();
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const handleManualSync = async () => {
+    setIsSyncing(true);
+    const result = await healthSyncService.syncToBackend();
+    setIsSyncing(false);
+    
+    if (result.status === 'success') {
+      Alert.alert('Sync Complete', `Successfully synced ${result.accepted} records.`);
+    } else {
+      Alert.alert('Sync Failed', result.error || 'An unknown error occurred.');
+    }
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
@@ -57,7 +71,20 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
 
           {/* Overview Card */}
           <CleanCard static style={styles.overviewCard}>
-            <Text style={[styles.overviewTitle, { color: colors.inkPrimary }]}>Overview</Text>
+            <View style={styles.overviewHeaderRow}>
+              <Text style={[styles.overviewTitle, { color: colors.inkPrimary }]}>Overview</Text>
+              <Pressable 
+                style={[styles.syncButton, { backgroundColor: colors.subOptimalBg }]} 
+                onPress={handleManualSync}
+                disabled={isSyncing}
+              >
+                {isSyncing ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text style={[styles.syncButtonText, { color: colors.primary }]}>Sync Data</Text>
+                )}
+              </Pressable>
+            </View>
             <View style={styles.resultsRow}>
               <Text style={[styles.resultsScore, { color: colors.inkPrimary }]}>40/47</Text>
               <Text style={[styles.resultsLabel, { color: colors.inkSecondary }]}>Results</Text>
@@ -178,9 +205,26 @@ const styles = StyleSheet.create({
   overviewCard: {
     padding: 24,
   },
+  overviewHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
   overviewTitle: {
     ...typography.bodyBold,
-    marginBottom: 8,
+  },
+  syncButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    minWidth: 80,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  syncButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   resultsRow: {
     flexDirection: 'row',

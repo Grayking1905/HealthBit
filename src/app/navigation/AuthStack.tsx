@@ -15,11 +15,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
 
-interface AuthStackProps {
-  onLogin: () => void;
-}
-
-export function AuthStack({ onLogin }: AuthStackProps) {
+export function AuthStack() {
   
   // Wrapper components to avoid inline functions in Stack.Screen which can break native-stack
   const SplashWrapper = () => {
@@ -37,12 +33,12 @@ export function AuthStack({ onLogin }: AuthStackProps) {
 
   const LoginWrapper = () => {
     const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
-    return <LoginScreen navigation={navigation} onLogin={onLogin} />;
+    return <LoginScreen navigation={navigation} />;
   };
 
   const SignUpWrapper = () => {
     const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
-    return <SignUpScreen navigation={navigation} onSignUp={onLogin} />;
+    return <SignUpScreen navigation={navigation} />;
   };
 
   const ForgotWrapper = () => {

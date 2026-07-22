@@ -24,7 +24,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   isLoading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, name?: string) => Promise<void>;
+  signUp: (email: string, password: string, name?: string, dateOfBirth?: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -47,8 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(storedUser);
         }
 
-        const currentUser = await getCurrentUser();
-        setUser(currentUser);
+        // Removed getCurrentUser call to avoid 404 error
       } catch {
         await clearAuthSession();
         setUser(null);
@@ -67,10 +66,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signUp = useCallback(
-    async (email: string, password: string, name?: string) => {
-      const response = await register(email, password, name);
-      await setAuthSession(response.token, response.user);
-      setUser(response.user);
+    async (email: string, password: string, name?: string, dateOfBirth?: string) => {
+      try {
+        console.log('[AUTH DEBUG] Calling register API...');
+        const response = await register(email, password, name, dateOfBirth);
+        
+        console.log('[AUTH DEBUG] Register successful, setting auth session...');
+        await setAuthSession(response.token, response.user);
+        
+        console.log('[AUTH DEBUG] Session set, updating user state...');
+        setUser(response.user);
+        console.log('[AUTH DEBUG] State updated!');
+      } catch (err) {
+        console.error('[AUTH DEBUG] Error caught inside signUp:', err);
+        throw err;
+      }
     },
     [],
   );

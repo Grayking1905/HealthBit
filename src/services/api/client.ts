@@ -37,13 +37,22 @@ export async function apiRequest<T>(
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
 
-  const payload = await response.json().catch(() => ({}));
+  let payload: any = {};
+  try {
+    payload = await response.json();
+  } catch (err) {
+    // Ignore JSON parse errors for empty or non-JSON responses
+  }
 
   if (!response.ok) {
-    const message =
-      typeof payload.error === 'string'
-        ? payload.error
-        : `Request failed with status ${response.status}`;
+    let message = `Request failed with status ${response.status}`;
+    if (payload?.error) {
+      if (typeof payload.error === 'string') {
+        message = payload.error;
+      } else if (typeof payload.error.message === 'string') {
+        message = payload.error.message;
+      }
+    }
     throw new ApiError(message, response.status);
   }
 

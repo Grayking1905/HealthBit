@@ -5,35 +5,37 @@
  * Reads auth state to route to AuthStack, OnboardingStack, or MainTabs.
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AuthStack } from './AuthStack';
 import { OnboardingStack } from './OnboardingStack';
 import { MainTabs } from './MainTabs';
 import type { RootStackParamList } from './types';
+import { useAuth } from '../../context/AuthContext';
+import { ActivityIndicator, View } from 'react-native';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function AppNavigator() {
-  // Simple local auth state for demo — replaces the old AuthContext flow
-  // which calls a real API. When the backend is built, swap this back
-  // to useAuth() from AuthContext.
-  const [authState, setAuthState] = useState<'auth' | 'onboarding' | 'main'>('auth');
+  const { isAuthenticated, isLoading } = useAuth();
 
-  const handleLogin = () => setAuthState('onboarding');
-  const handleOnboardingComplete = () => setAuthState('main');
+  if (isLoading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color="#4A90E2" />
+      </View>
+    );
+  }
 
+  // TODO: Add Onboarding tracking logic in the future.
+  // For now, if authenticated, go straight to Main.
   return (
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {authState === 'auth' ? (
+        {!isAuthenticated ? (
           <Stack.Screen name="Auth">
-            {() => <AuthStack onLogin={handleLogin} />}
-          </Stack.Screen>
-        ) : authState === 'onboarding' ? (
-          <Stack.Screen name="Onboarding">
-            {() => <OnboardingStack onComplete={handleOnboardingComplete} />}
+            {() => <AuthStack />}
           </Stack.Screen>
         ) : (
           <Stack.Screen name="Main" component={MainTabs} />

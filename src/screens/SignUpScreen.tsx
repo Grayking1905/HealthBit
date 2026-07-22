@@ -13,15 +13,18 @@ import { ToggleRow } from '../components/ToggleRow';
 import { useTheme, meshGradient } from '../theme';
 import { typography } from '../theme/typography';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useAuth, getAuthErrorMessage } from '../context/AuthContext';
 
 interface SignUpScreenProps {
   navigation: NativeStackNavigationProp<any>;
-  onSignUp: () => void;
 }
 
-export function SignUpScreen({ navigation, onSignUp }: SignUpScreenProps) {
+export function SignUpScreen({ navigation }: SignUpScreenProps) {
   const { colors } = useTheme();
+  const { signUp } = useAuth();
+
   const [name, setName] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -29,7 +32,7 @@ export function SignUpScreen({ navigation, onSignUp }: SignUpScreenProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSignUp = () => {
+  const handleSignUp = async () => {
     if (!name.trim() || !email.trim() || !password.trim()) {
       setError('Please fill in all fields');
       return;
@@ -44,10 +47,13 @@ export function SignUpScreen({ navigation, onSignUp }: SignUpScreenProps) {
     }
     setIsLoading(true);
     setError(null);
-    setTimeout(() => {
+    try {
+      await signUp(email, password, name, dateOfBirth);
+    } catch (err) {
+      setError(getAuthErrorMessage(err));
+    } finally {
       setIsLoading(false);
-      onSignUp();
-    }, 800);
+    }
   };
 
   return (
@@ -77,6 +83,13 @@ export function SignUpScreen({ navigation, onSignUp }: SignUpScreenProps) {
               value={name}
               onChangeText={setName}
               autoCapitalize="words"
+            />
+            <GlassInput
+              placeholder="Date of Birth (YYYY-MM-DD)"
+              value={dateOfBirth}
+              onChangeText={setDateOfBirth}
+              autoCapitalize="none"
+              keyboardType="numeric"
             />
             <GlassInput
               placeholder="Email"
@@ -115,6 +128,25 @@ export function SignUpScreen({ navigation, onSignUp }: SignUpScreenProps) {
             />
           </View>
 
+          <View style={styles.socialDivider}>
+            <View style={[styles.line, { backgroundColor: colors.inkSecondary + '40' }]} />
+            <Text style={[styles.orText, { color: colors.inkSecondary }]}>OR</Text>
+            <View style={[styles.line, { backgroundColor: colors.inkSecondary + '40' }]} />
+          </View>
+
+          <View style={styles.socialButtons}>
+            <Pressable 
+              style={[styles.socialBtn, { backgroundColor: 'rgba(255, 255, 255, 0.4)' }]}
+              onPress={() => setError('OAuth integration coming soon.')}>
+              <Text style={[styles.socialBtnText, { color: colors.inkPrimary }]}>Sign up with Google</Text>
+            </Pressable>
+            <Pressable 
+              style={[styles.socialBtn, { backgroundColor: 'rgba(255, 255, 255, 0.4)' }]}
+              onPress={() => setError('OAuth integration coming soon.')}>
+              <Text style={[styles.socialBtnText, { color: colors.inkPrimary }]}>Sign up with Microsoft</Text>
+            </Pressable>
+          </View>
+
           <Pressable onPress={() => navigation.goBack()} style={styles.backLink}>
             <Text style={[styles.link, { color: colors.inkPrimary }]}>
               Already have an account? Sign in
@@ -142,6 +174,26 @@ const styles = StyleSheet.create({
   subtitle: { ...typography.body },
   form: { gap: 14 },
   error: { color: '#FF6B6B', ...typography.caption },
-  backLink: { alignItems: 'center' },
+  socialDivider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  line: { flex: 1, height: 1 },
+  orText: { ...typography.caption, fontWeight: '600' },
+  socialButtons: { gap: 12 },
+  socialBtn: {
+    paddingVertical: 14,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+  },
+  socialBtnText: {
+    ...typography.body,
+    fontWeight: '600',
+  },
+  backLink: { alignItems: 'center', marginTop: 12 },
   link: { ...typography.bodySmall, fontWeight: '600' },
 });

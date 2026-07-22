@@ -11,6 +11,8 @@ import { StatusBar, useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppNavigator } from './src/app/navigation/AppNavigator';
 
+import { AuthProvider } from './src/context/AuthContext';
+
 function App() {
   const isDarkMode = useColorScheme() === 'dark';
 
@@ -21,7 +23,9 @@ function App() {
         backgroundColor="transparent"
         translucent
       />
-      <AppNavigator />
+      <AuthProvider>
+        <AppNavigator />
+      </AuthProvider>
     </SafeAreaProvider>
   );
 }

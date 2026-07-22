@@ -54,12 +54,13 @@ export class HealthSyncService {
 
     try {
       const records = await this.fetchRecentRecords(100);
-      const payload = records.map(record => ({
-        ...record,
-        syncedAt: toIsoString(new Date()),
-      }));
+      
+      // In a real app, you would fetch the user's sources from the backend 
+      // and match the platform (e.g. 'health_connect'). For this demo, we use 
+      // the first seeded source.
+      const sourceId = 1;
 
-      const result = await uploadHealthRecords(payload);
+      const result = await uploadHealthRecords(sourceId, records);
       await setSyncCursor(result.syncedAt);
 
       const successStatus: SyncStatus = {

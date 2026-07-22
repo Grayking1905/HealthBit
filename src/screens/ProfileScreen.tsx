@@ -11,7 +11,7 @@ import { ToggleRow } from '../components/ToggleRow';
 import { useTheme } from '../theme';
 import { typography } from '../theme/typography';
 import { palette } from '../theme/colors';
-import { mockUser } from '../data/mockData';
+import { useAuth } from '../context/AuthContext';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 interface ProfileScreenProps {
@@ -20,15 +20,20 @@ interface ProfileScreenProps {
 
 export function ProfileScreen({ navigation }: ProfileScreenProps) {
   const { colors } = useTheme();
+  const { user, signOut } = useAuth();
+  
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [useMetricUnits, setUseMetricUnits] = useState(true);
 
   const handleLogout = () => {
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: () => {} },
+      { text: 'Sign Out', style: 'destructive', onPress: async () => await signOut() },
     ]);
   };
+
+  const displayName = user?.full_name || user?.name || 'User';
+  const displayEmail = user?.email || 'email@example.com';
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
@@ -43,15 +48,15 @@ export function ProfileScreen({ navigation }: ProfileScreenProps) {
             <View style={styles.userRow}>
               <View style={[styles.avatar, { backgroundColor: palette.accentActivity + '20' }]}>
                 <Text style={[styles.avatarText, { color: palette.accentActivity }]}>
-                  {mockUser.name.charAt(0)}
+                  {displayName.charAt(0).toUpperCase()}
                 </Text>
               </View>
               <View>
                 <Text style={[styles.userName, { color: colors.inkPrimary }]}>
-                  {mockUser.name}
+                  {displayName}
                 </Text>
                 <Text style={[styles.userEmail, { color: colors.inkSecondary }]}>
-                  {mockUser.email}
+                  {displayEmail}
                 </Text>
               </View>
             </View>
