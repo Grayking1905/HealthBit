@@ -4,13 +4,32 @@ import {
 } from '../api/healthApi';
 import { getHealthProvider } from '../../integrations';
 import {
+  clearPendingRecords,
+  getPendingRecords,
+  mergeRecordsById,
+  savePendingRecords,
+} from '../storage/pendingSyncStorage';
+import {
+  getSyncCursor,
   getSyncStatus,
   saveSyncStatus,
   setSyncCursor,
 } from '../storage/syncStorage';
 import type { SyncStatus } from '../../types/api';
 import type { DashboardMetrics, HealthRecord } from '../../types/health';
-import { toIsoString } from '../../utils/date';
+import { startOfToday, toIsoString } from '../../utils/date';
+
+function isNetworkError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  return (
+    error.message.includes('Network request failed') ||
+    error.message.includes('Failed to fetch') ||
+    error.message.includes('fetch')
+  );
+}
 
 export class HealthSyncService {
   async fetchDashboardMetrics(): Promise<DashboardMetrics> {
@@ -53,7 +72,7 @@ export class HealthSyncService {
     await saveSyncStatus(syncingStatus);
 
     try {
-      const records = await this.fetchRecentRecords(100);
+      const records = await this.collectRecordsForSync();
       const payload = records.map(record => ({
         ...record,
         syncedAt: toIsoString(new Date()),
@@ -61,6 +80,7 @@ export class HealthSyncService {
 
       const result = await uploadHealthRecords(payload);
       await setSyncCursor(result.syncedAt);
+      await clearPendingRecords();
 
       const successStatus: SyncStatus = {
         lastSyncedAt: result.syncedAt,
@@ -69,11 +89,17 @@ export class HealthSyncService {
         accepted: result.accepted,
         updated: result.updated,
         skipped: result.skipped,
+        conflicts: result.conflicts.length,
         error: null,
       };
       await saveSyncStatus(successStatus);
       return successStatus;
     } catch (error) {
+      if (isNetworkError(error)) {
+        const records = await this.collectRecordsForSync();
+        await savePendingRecords(records);
+      }
+
       const errorStatus: SyncStatus = {
         ...previous,
         lastAttemptAt: attemptAt,
@@ -87,7 +113,40 @@ export class HealthSyncService {
   }
 
   async getSyncStatus(): Promise<SyncStatus> {
-    return getSyncStatus();
+    const status = await getSyncStatus();
+    const pending = await getPendingRecords();
+
+    if (pending.length > 0 && status.status !== 'syncing') {
+      return {
+        ...status,
+        error: status.error ?? `${pending.length} records waiting to upload`,
+      };
+    }
+
+    return status;
+  }
+
+  private async collectRecordsForSync(): Promise<HealthRecord[]> {
+    const [cursor, pending, fresh] = await Promise.all([
+      getSyncCursor(),
+      getPendingRecords(),
+      this.fetchRecentRecords(100),
+    ]);
+
+    const merged = mergeRecordsById(pending, fresh);
+
+    if (!cursor) {
+      return merged;
+    }
+
+    const todayStepsId = `steps-${startOfToday().toISOString().slice(0, 10)}`;
+
+    return merged.filter(
+      record =>
+        record.id === todayStepsId ||
+        record.startTime >= cursor ||
+        (record.endTime ?? record.startTime) >= cursor,
+    );
   }
 
   private hasMetrics(metrics: DashboardMetrics): boolean {

@@ -50,6 +50,7 @@ export function useHealthData(): UseHealthDataResult {
     accepted: 0,
     updated: 0,
     skipped: 0,
+    conflicts: 0,
     error: null,
   });
   const [isLoading, setIsLoading] = useState(true);

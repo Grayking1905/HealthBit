@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import { ApiError } from '../services/api/client';
+import { ApiError, setUnauthorizedHandler } from '../services/api/client';
 import { getCurrentUser, login, register } from '../services/api/authApi';
 import {
   clearAuthSession,
@@ -17,6 +17,7 @@ import {
   setAuthSession,
   type StoredAuthUser,
 } from '../services/storage/authStorage';
+import { clearPendingRecords } from '../services/storage/pendingSyncStorage';
 import { clearSyncState } from '../services/storage/syncStorage';
 
 interface AuthContextValue {
@@ -33,6 +34,17 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<StoredAuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    setUnauthorizedHandler(async () => {
+      await clearAuthSession();
+      await clearSyncState();
+      await clearPendingRecords();
+      setUser(null);
+    });
+
+    return () => setUnauthorizedHandler(null);
+  }, []);
 
   useEffect(() => {
     const bootstrap = async () => {
@@ -78,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await clearAuthSession();
     await clearSyncState();
+    await clearPendingRecords();
     setUser(null);
   }, []);
 
@@ -109,6 +122,12 @@ export function getAuthErrorMessage(error: unknown): string {
     return error.message;
   }
   if (error instanceof Error) {
+    if (
+      error.message.includes('Network request failed') ||
+      error.message.includes('Failed to fetch')
+    ) {
+      return `${error.message}. Ensure the backend is running (npm run backend:dev), your phone is on the same Wi‑Fi, and set DEV_API_HOST_OVERRIDE in src/config/devApiHost.ts to your PC IP if needed.`;
+    }
     return error.message;
   }
   return 'Something went wrong';

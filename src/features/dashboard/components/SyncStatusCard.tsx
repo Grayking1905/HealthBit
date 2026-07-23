@@ -1,8 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { SyncStatus } from '../../types/api';
-import { colors } from '../../theme/colors';
-import { formatRelativeTime } from '../../utils/date';
+import type { SyncStatus } from '../../../types/api';
+import { colors } from '../../../theme/colors';
+import { formatRelativeTime } from '../../../utils/date';
 
 interface SyncStatusCardProps {
   syncStatus: SyncStatus;
@@ -55,6 +55,9 @@ export function SyncStatusCard({
         <Text style={styles.meta}>
           Uploaded {syncStatus.accepted} new, updated {syncStatus.updated},
           skipped {syncStatus.skipped}
+          {syncStatus.conflicts > 0
+            ? `, ${syncStatus.conflicts} conflicts`
+            : ''}
         </Text>
       ) : null}
 

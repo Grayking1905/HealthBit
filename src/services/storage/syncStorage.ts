@@ -12,6 +12,7 @@ const defaultSyncStatus: SyncStatus = {
   accepted: 0,
   updated: 0,
   skipped: 0,
+  conflicts: 0,
   error: null,
 };
 
@@ -33,5 +34,5 @@ export async function setSyncCursor(cursor: string): Promise<void> {
 }
 
 export async function clearSyncState(): Promise<void> {
-  await AsyncStorage.multiRemove([SYNC_STATUS_KEY, SYNC_CURSOR_KEY]);
+  await AsyncStorage.removeMany([SYNC_STATUS_KEY, SYNC_CURSOR_KEY]);
 }

@@ -5,6 +5,7 @@ export interface SyncStatus {
   accepted: number;
   updated: number;
   skipped: number;
+  conflicts: number;
   error: string | null;
 }
 

@@ -147,13 +147,23 @@ export class HealthConnectProvider implements HealthDataProvider {
       return [];
     }
 
+    const todayFilter = {
+      operator: 'between' as const,
+      startTime: startOfToday().toISOString(),
+      endTime: endOfToday().toISOString(),
+    };
+
     const timeRangeFilter = {
       operator: 'between' as const,
       startTime: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
       endTime: endOfToday().toISOString(),
     };
 
-    const [heartRecords, sleepRecords] = await Promise.all([
+    const [stepsAggregate, heartRecords, sleepRecords] = await Promise.all([
+      aggregateRecord({
+        recordType: 'Steps',
+        timeRangeFilter: todayFilter,
+      }),
       readRecords('HeartRate', {
         timeRangeFilter,
         pageSize: limit,
@@ -167,6 +177,20 @@ export class HealthConnectProvider implements HealthDataProvider {
     ]);
 
     const records: HealthRecord[] = [];
+    const todayKey = startOfToday().toISOString().slice(0, 10);
+
+    if (stepsAggregate.COUNT_TOTAL != null) {
+      records.push({
+        id: `steps-${todayKey}`,
+        metricType: 'steps',
+        category: 'activity',
+        value: stepsAggregate.COUNT_TOTAL,
+        unit: 'count',
+        source: 'health_connect',
+        startTime: todayFilter.startTime,
+        endTime: todayFilter.endTime,
+      });
+    }
 
     for (const record of heartRecords.records) {
       const sample = record.samples?.[record.samples.length - 1];
