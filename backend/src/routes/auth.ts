@@ -48,8 +48,8 @@ authRouter.post('/login', async (request, response, next) => {
   }
 });
 
-authRouter.get('/me', requireAuth, (request, response) => {
-  const user = getUserById(request.user!.sub);
+authRouter.get('/me', requireAuth, async (request, response) => {
+  const user = await getUserById(request.user!.sub);
 
   if (!user) {
     response.status(404).json({ error: 'User not found' });

@@ -12,32 +12,47 @@ export const healthRouter = Router();
 
 healthRouter.use(requireAuth);
 
-healthRouter.post('/records/sync', (request, response) => {
-  const { records } = request.body as { records?: unknown };
-  const validation = validateHealthRecords(records);
+healthRouter.post('/records/sync', async (request, response, next) => {
+  try {
+    const { records } = request.body as { records?: unknown };
+    const validation = validateHealthRecords(records);
 
-  if (!validation.valid) {
-    response.status(400).json({ error: validation.error });
-    return;
+    if (!validation.valid) {
+      response.status(400).json({ error: validation.error });
+      return;
+    }
+
+    const result = await syncHealthRecords(
+      request.user!.sub,
+      validation.records,
+    );
+    response.json(result);
+  } catch (error) {
+    next(error);
   }
-
-  const result = syncHealthRecords(request.user!.sub, validation.records);
-  response.json(result);
 });
 
-healthRouter.get('/dashboard', (request, response) => {
-  const metrics = getDashboardMetrics(request.user!.sub);
-  response.json(metrics);
+healthRouter.get('/dashboard', async (request, response, next) => {
+  try {
+    const metrics = await getDashboardMetrics(request.user!.sub);
+    response.json(metrics);
+  } catch (error) {
+    next(error);
+  }
 });
 
-healthRouter.get('/records', (request, response) => {
-  const since =
-    typeof request.query.since === 'string' ? request.query.since : undefined;
-  const limit =
-    typeof request.query.limit === 'string'
-      ? Number.parseInt(request.query.limit, 10)
-      : 100;
+healthRouter.get('/records', async (request, response, next) => {
+  try {
+    const since =
+      typeof request.query.since === 'string' ? request.query.since : undefined;
+    const limit =
+      typeof request.query.limit === 'string'
+        ? Number.parseInt(request.query.limit, 10)
+        : 100;
 
-  const records = getHealthRecords(request.user!.sub, since, limit);
-  response.json({ records });
+    const records = await getHealthRecords(request.user!.sub, since, limit);
+    response.json({ records });
+  } catch (error) {
+    next(error);
+  }
 });

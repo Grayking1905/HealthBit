@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { randomUUID } from 'node:crypto';
 
 import { config } from '../config.js';
-import { getDb, type StoredUser } from '../db/index.js';
+import { getPool, type StoredUser } from '../db/index.js';
 import type { AuthUser, JwtPayload } from '../types/index.js';
 
 function toAuthUser(user: StoredUser): AuthUser {
@@ -21,13 +21,14 @@ export async function registerUser(
   name?: string,
 ): Promise<{ user: AuthUser; token: string }> {
   const normalizedEmail = email.trim().toLowerCase();
-  const db = getDb();
+  const pool = getPool();
 
-  const existing = db
-    .prepare('SELECT id FROM users WHERE email = ?')
-    .get(normalizedEmail) as { id: string } | undefined;
+  const [existingRows] = await pool.query<StoredUser[]>(
+    'SELECT id FROM users WHERE email = ? LIMIT 1',
+    [normalizedEmail],
+  );
 
-  if (existing) {
+  if (existingRows[0]) {
     throw new Error('Email already registered');
   }
 
@@ -39,12 +40,13 @@ export async function registerUser(
     name: name?.trim() || null,
     role: 'patient',
     created_at: new Date().toISOString(),
-  };
+  } as StoredUser;
 
-  db.prepare(
+  await pool.query(
     `INSERT INTO users (id, email, password_hash, name, role, created_at)
-     VALUES (@id, @email, @password_hash, @name, @role, @created_at)`,
-  ).run(user);
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [user.id, user.email, user.password_hash, user.name, user.role, user.created_at],
+  );
 
   const token = createToken(user);
   return { user: toAuthUser(user), token };
@@ -55,12 +57,14 @@ export async function loginUser(
   password: string,
 ): Promise<{ user: AuthUser; token: string }> {
   const normalizedEmail = email.trim().toLowerCase();
-  const db = getDb();
+  const pool = getPool();
 
-  const user = db
-    .prepare('SELECT * FROM users WHERE email = ?')
-    .get(normalizedEmail) as StoredUser | undefined;
+  const [rows] = await pool.query<StoredUser[]>(
+    'SELECT * FROM users WHERE email = ? LIMIT 1',
+    [normalizedEmail],
+  );
 
+  const user = rows[0];
   if (!user) {
     throw new Error('Invalid email or password');
   }
@@ -73,12 +77,14 @@ export async function loginUser(
   return { user: toAuthUser(user), token: createToken(user) };
 }
 
-export function getUserById(userId: string): AuthUser | null {
-  const db = getDb();
-  const user = db
-    .prepare('SELECT * FROM users WHERE id = ?')
-    .get(userId) as StoredUser | undefined;
+export async function getUserById(userId: string): Promise<AuthUser | null> {
+  const pool = getPool();
+  const [rows] = await pool.query<StoredUser[]>(
+    'SELECT * FROM users WHERE id = ? LIMIT 1',
+    [userId],
+  );
 
+  const user = rows[0];
   return user ? toAuthUser(user) : null;
 }
 
