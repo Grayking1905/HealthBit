@@ -1,0 +1,187 @@
+// Prisma schema for HealthBit — matches docs/db.md
+// All 11 tables with constraints, indexes, and relationships
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── 2.1 patients ───────────────────────────────────────────────────────────────
+model Patient {
+  id              String   @id @default(uuid()) @db.Uuid
+  email           String   @unique @db.VarChar(255)
+  passwordHash    String   @map("password_hash")
+  fullName        String?  @map("full_name") @db.VarChar(255)
+  dateOfBirth     DateTime? @map("date_of_birth") @db.Date
+  unitsPreference String   @default("metric") @map("units_preference") @db.VarChar(10)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  healthSources      HealthSource[]
+  healthRecords      HealthRecord[]
+  dailySummaries     DailySummary[]
+  dataConsents       DataConsent[]
+  aiReports          AiReport[]
+  appointments       Appointment[]
+  doctorPatientLinks DoctorPatientLink[]
+
+  @@map("patients")
+}
+
+// ─── 2.2 doctors ────────────────────────────────────────────────────────────────
+model Doctor {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash")
+  fullName     String?  @map("full_name") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  appointments       Appointment[]
+  doctorPatientLinks DoctorPatientLink[]
+
+  @@map("doctors")
+}
+
+// ─── 2.3 doctor_patient_links ───────────────────────────────────────────────────
+model DoctorPatientLink {
+  id        String   @id @default(uuid()) @db.Uuid
+  doctorId  String   @map("doctor_id") @db.Uuid
+  patientId String   @map("patient_id") @db.Uuid
+  status    String   @default("active") @db.VarChar(20)
+  linkedAt  DateTime @default(now()) @map("linked_at") @db.Timestamptz()
+
+  doctor  Doctor  @relation(fields: [doctorId], references: [id])
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@unique([doctorId, patientId])
+  @@map("doctor_patient_links")
+}
+
+// ─── 2.4 health_sources ────────────────────────────────────────────────────────
+model HealthSource {
+  id           String    @id @default(uuid()) @db.Uuid
+  patientId    String    @map("patient_id") @db.Uuid
+  platform     String    @db.VarChar(20) // 'health_connect' | 'apple_health'
+  providerName String?   @map("provider_name") @db.VarChar(100)
+  connectedAt  DateTime  @default(now()) @map("connected_at") @db.Timestamptz()
+  lastSyncedAt DateTime? @map("last_synced_at") @db.Timestamptz()
+  isActive     Boolean   @default(true) @map("is_active")
+
+  patient       Patient        @relation(fields: [patientId], references: [id])
+  healthRecords HealthRecord[]
+
+  @@map("health_sources")
+}
+
+// ─── 2.5 health_records ────────────────────────────────────────────────────────
+model HealthRecord {
+  id         String   @id @default(uuid()) @db.Uuid
+  patientId  String   @map("patient_id") @db.Uuid
+  sourceId   String   @map("source_id") @db.Uuid
+  metricType String   @map("metric_type") @db.VarChar(30)
+  value      Decimal  @db.Decimal
+  unit       String   @db.VarChar(20)
+  recordedAt DateTime @map("recorded_at") @db.Timestamptz()
+  syncedAt   DateTime @default(now()) @map("synced_at") @db.Timestamptz()
+  rawPayload Json?    @map("raw_payload") @db.JsonB
+
+  patient Patient      @relation(fields: [patientId], references: [id])
+  source  HealthSource @relation(fields: [sourceId], references: [id])
+
+  @@unique([patientId, sourceId, metricType, recordedAt])
+  @@index([patientId, metricType, recordedAt(sort: Desc)])
+  @@map("health_records")
+}
+
+// ─── 2.6 daily_summary ─────────────────────────────────────────────────────────
+model DailySummary {
+  id          String   @id @default(uuid()) @db.Uuid
+  patientId   String   @map("patient_id") @db.Uuid
+  metricType  String   @map("metric_type") @db.VarChar(30)
+  summaryDate DateTime @map("summary_date") @db.Date
+  avgValue    Decimal? @map("avg_value") @db.Decimal
+  minValue    Decimal? @map("min_value") @db.Decimal
+  maxValue    Decimal? @map("max_value") @db.Decimal
+  recordCount Int      @map("record_count")
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@unique([patientId, metricType, summaryDate])
+  @@map("daily_summary")
+}
+
+// ─── 2.7 data_consents ─────────────────────────────────────────────────────────
+model DataConsent {
+  id         String   @id @default(uuid()) @db.Uuid
+  patientId  String   @map("patient_id") @db.Uuid
+  metricType String   @map("metric_type") @db.VarChar(30)
+  granted    Boolean
+  grantedAt  DateTime @default(now()) @map("granted_at") @db.Timestamptz()
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@unique([patientId, metricType])
+  @@map("data_consents")
+}
+
+// ─── 2.8 ai_reports ────────────────────────────────────────────────────────────
+model AiReport {
+  id          String   @id @default(uuid()) @db.Uuid
+  patientId   String   @map("patient_id") @db.Uuid
+  reportType  String?  @map("report_type") @db.VarChar(30) // 'health_score' | 'anomaly' | 'trend'
+  summary     String?
+  data        Json?    @db.JsonB
+  generatedAt DateTime @default(now()) @map("generated_at") @db.Timestamptz()
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@map("ai_reports")
+}
+
+// ─── 2.9 audit_log ─────────────────────────────────────────────────────────────
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String?  @map("actor_id") @db.Uuid
+  actorType    String?  @map("actor_type") @db.VarChar(20) // 'patient' | 'doctor' | 'system'
+  action       String?  @db.VarChar(50)
+  resourceType String?  @map("resource_type") @db.VarChar(50)
+  resourceId   String?  @map("resource_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@map("audit_log")
+}
+
+// ─── 2.10 appointments ─────────────────────────────────────────────────────────
+model Appointment {
+  id          String   @id @default(uuid()) @db.Uuid
+  patientId   String   @map("patient_id") @db.Uuid
+  doctorId    String   @map("doctor_id") @db.Uuid
+  scheduledAt DateTime @map("scheduled_at") @db.Timestamptz()
+  status      String   @default("scheduled") @db.VarChar(20) // 'scheduled' | 'completed' | 'cancelled'
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  patient Patient @relation(fields: [patientId], references: [id])
+  doctor  Doctor  @relation(fields: [doctorId], references: [id])
+
+  @@map("appointments")
+}
+
+// ─── 2.11 notifications ────────────────────────────────────────────────────────
+model Notification {
+  id                String   @id @default(uuid()) @db.Uuid
+  recipientId       String   @map("recipient_id") @db.Uuid
+  recipientType     String   @map("recipient_type") @db.VarChar(10) // 'patient' | 'doctor'
+  type              String?  @db.VarChar(30)
+  title             String   @db.VarChar(255)
+  body              String?
+  relatedMetricType String?  @map("related_metric_type") @db.VarChar(30)
+  isRead            Boolean  @default(false) @map("is_read")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@map("notifications")
+}

@@ -52,6 +52,7 @@ export interface HealthRecord {
 
 export interface DashboardMetrics {
   steps: number | null;
+  stepHistory?: { date: string; value: number }[];
   heartRate: number | null;
   sleepHours: number | null;
   lastUpdated: string | null;

@@ -1,24 +1,34 @@
-import cors from 'cors';
+/**
+ * Express App Assembly
+ * Source: docs/prd.md §5.10.2
+ */
+
 import express from 'express';
+import cors from 'cors';
+import { errorHandler } from './middleware/errorHandler';
+import { authRoutes } from './routes/auth.routes';
+import { healthSourcesRoutes } from './routes/healthSources.routes';
+import { healthSyncRoutes } from './routes/healthSync.routes';
+import { healthQueryRoutes } from './routes/healthQuery.routes';
 
-import { errorHandler } from './middleware/errorHandler.js';
-import { authRouter } from './routes/auth.js';
-import { healthRouter } from './routes/health.js';
+const app = express();
 
-export function createApp() {
-  const app = express();
+// ── Global middleware ───────────────────────────────────────────────────────────
+app.use(cors());
+app.use(express.json({ limit: '5mb' })); // large batch syncs can be big
 
-  app.use(cors());
-  app.use(express.json({ limit: '2mb' }));
+// ── Health check ────────────────────────────────────────────────────────────────
+app.get('/api/v1/health', (_req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
 
-  app.get('/health', (_request, response) => {
-    response.json({ status: 'ok' });
-  });
+// ── Routes ──────────────────────────────────────────────────────────────────────
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/health/sources', healthSourcesRoutes);
+app.use('/api/v1/health/sync', healthSyncRoutes);
+app.use('/api/v1/health', healthQueryRoutes);
 
-  app.use('/api/v1/auth', authRouter);
-  app.use('/api/v1/health', healthRouter);
+// ── Error handler (must be last) ────────────────────────────────────────────────
+app.use(errorHandler);
 
-  app.use(errorHandler);
-
-  return app;
-}
+export { app };

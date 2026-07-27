@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { useAuth } from '../context/AuthContext';
 import { getHealthProvider } from '../integrations';
 import { healthSyncService } from '../services/sync/HealthSyncService';
 import type { SyncStatus } from '../types/api';
@@ -33,13 +32,13 @@ const defaultPermissionStatus: HealthPermissionStatus = {
 
 const emptyMetrics: DashboardMetrics = {
   steps: null,
+  stepHistory: [],
   heartRate: null,
   sleepHours: null,
   lastUpdated: null,
 };
 
 export function useHealthData(): UseHealthDataResult {
-  const { isAuthenticated } = useAuth();
   const [metrics, setMetrics] = useState<DashboardMetrics>(emptyMetrics);
   const [permissionStatus, setPermissionStatus] =
     useState<HealthPermissionStatus>(defaultPermissionStatus);
@@ -47,10 +46,9 @@ export function useHealthData(): UseHealthDataResult {
     lastSyncedAt: null,
     lastAttemptAt: null,
     status: 'idle',
-    accepted: 0,
-    updated: 0,
-    skipped: 0,
-    conflicts: 0,
+    inserted: 0,
+    skippedDuplicates: 0,
+    rejected: 0,
     error: null,
   });
   const [isLoading, setIsLoading] = useState(true);
@@ -64,10 +62,6 @@ export function useHealthData(): UseHealthDataResult {
   }, []);
 
   const syncNow = useCallback(async () => {
-    if (!isAuthenticated) {
-      return;
-    }
-
     setIsSyncing(true);
     try {
       const status = await healthSyncService.syncToBackend();
@@ -84,7 +78,7 @@ export function useHealthData(): UseHealthDataResult {
     } finally {
       setIsSyncing(false);
     }
-  }, [isAuthenticated]);
+  }, []);
 
   const refresh = useCallback(async () => {
     const provider = getHealthProvider();
@@ -106,10 +100,6 @@ export function useHealthData(): UseHealthDataResult {
       if (status.isAuthorized) {
         const dashboardMetrics = await healthSyncService.fetchDashboardMetrics();
         setMetrics(dashboardMetrics);
-
-        if (isAuthenticated) {
-          await syncNow();
-        }
       } else {
         setMetrics(emptyMetrics);
       }
@@ -122,7 +112,7 @@ export function useHealthData(): UseHealthDataResult {
           : 'Failed to load health data',
       );
     }
-  }, [isAuthenticated, loadSyncStatus, syncNow]);
+  }, [loadSyncStatus]);
 
   const requestPermissions = useCallback(async () => {
     const provider = getHealthProvider();
@@ -139,10 +129,6 @@ export function useHealthData(): UseHealthDataResult {
       if (status.isAuthorized) {
         const dashboardMetrics = await healthSyncService.fetchDashboardMetrics();
         setMetrics(dashboardMetrics);
-
-        if (isAuthenticated) {
-          await syncNow();
-        }
       }
     } catch (permissionError) {
       setError(
@@ -153,7 +139,7 @@ export function useHealthData(): UseHealthDataResult {
     } finally {
       setIsLoading(false);
     }
-  }, [isAuthenticated, syncNow]);
+  }, []);
 
   useEffect(() => {
     let isMounted = true;

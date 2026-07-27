@@ -1,5 +1,6 @@
 import {
   aggregateRecord,
+  aggregateGroupByPeriod,
   getGrantedPermissions,
   getSdkStatus,
   initialize,
@@ -94,6 +95,7 @@ export class HealthConnectProvider implements HealthDataProvider {
     if (!status.isAuthorized) {
       return {
         steps: null,
+        stepHistory: [],
         heartRate: null,
         sleepHours: null,
         lastUpdated: null,
@@ -106,7 +108,13 @@ export class HealthConnectProvider implements HealthDataProvider {
       endTime: endOfToday().toISOString(),
     };
 
-    const [stepsAggregate, heartRecords, sleepRecords] = await Promise.all([
+    const historyFilter = {
+      operator: 'between' as const,
+      startTime: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString(), // Past 7 days including today
+      endTime: endOfToday().toISOString(),
+    };
+
+    const [stepsAggregate, heartRecords, sleepRecords, stepHistoryRaw] = await Promise.all([
       aggregateRecord({
         recordType: 'Steps',
         timeRangeFilter,
@@ -125,14 +133,25 @@ export class HealthConnectProvider implements HealthDataProvider {
         pageSize: 1,
         ascendingOrder: false,
       }),
+      aggregateGroupByPeriod({
+        recordType: 'Steps',
+        timeRangeFilter: historyFilter,
+        timeRangeSlicer: { period: 'DAYS', length: 1 },
+      }),
     ]);
 
     const latestHeart = heartRecords.records[0];
     const latestHeartSample = latestHeart?.samples?.[latestHeart.samples.length - 1];
     const latestSleep = sleepRecords.records[0];
 
+    const stepHistory = stepHistoryRaw.map(group => ({
+      date: group.startTime,
+      value: group.result.COUNT_TOTAL ?? 0,
+    }));
+
     return {
       steps: stepsAggregate.COUNT_TOTAL ?? null,
+      stepHistory,
       heartRate: latestHeartSample?.beatsPerMinute ?? null,
       sleepHours: latestSleep
         ? hoursBetween(latestSleep.startTime, latestSleep.endTime)

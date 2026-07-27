@@ -1,24 +1,64 @@
-import type { NextFunction, Request, Response } from 'express';
+/**
+ * Centralized Error Handler
+ * Source: docs/api.md §1 — Standard error envelope
+ */
+
+import { Request, Response, NextFunction } from 'express';
+
+export class AppError extends Error {
+  readonly statusCode: number;
+  readonly code: string;
+  readonly details?: Array<{ field: string; issue: string }>;
+
+  constructor(
+    statusCode: number,
+    code: string,
+    message: string,
+    details?: Array<{ field: string; issue: string }>,
+  ) {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+    this.details = details;
+  }
+}
 
 export function errorHandler(
-  error: unknown,
-  _request: Request,
-  response: Response,
+  err: Error,
+  _req: Request,
+  res: Response,
   _next: NextFunction,
 ): void {
-  const message =
-    error instanceof Error ? error.message : 'Internal server error';
+  console.error('[Error]', err.message);
 
-  if (message === 'Email already registered') {
-    response.status(409).json({ error: message });
+  if (err instanceof AppError) {
+    const body: Record<string, unknown> = {
+      error: {
+        code: err.code,
+        message: err.message,
+        ...(err.details ? { details: err.details } : {}),
+      },
+    };
+    res.status(err.statusCode).json(body);
     return;
   }
 
-  if (message === 'Invalid email or password') {
-    response.status(401).json({ error: message });
+  // Prisma unique constraint violation
+  if ((err as any).code === 'P2002') {
+    res.status(409).json({
+      error: {
+        code: 'DUPLICATE_RESOURCE',
+        message: 'A resource with this value already exists.',
+      },
+    });
     return;
   }
 
-  console.error(error);
-  response.status(500).json({ error: message });
+  // Catch-all
+  res.status(500).json({
+    error: {
+      code: 'INTERNAL_ERROR',
+      message: 'An unexpected error occurred.',
+    },
+  });
 }

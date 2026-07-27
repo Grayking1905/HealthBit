@@ -1,37 +1,67 @@
+/**
+ * HealthSyncService — Orchestrates the full sync pipeline
+ *
+ * Flow (from PRD §5.10.3):
+ *   1. Read records from Health Connect / HealthKit via the provider
+ *   2. Auto-register the health source with the backend if needed
+ *   3. Transform records into the API payload format
+ *   4. POST /health/sync to push records to the backend
+ *   5. Store sync cursor (last recorded_at) for incremental sync
+ *
+ * Source: docs/prd.md §4.1 — "pull-then-push on a schedule"
+ */
+
+import { Platform } from 'react-native';
 import {
   fetchBackendDashboard,
+  registerHealthSource,
   syncHealthRecords as uploadHealthRecords,
+  type SyncPayloadRecord,
+  type SyncResponse,
 } from '../api/healthApi';
 import { getHealthProvider } from '../../integrations';
 import {
-  clearPendingRecords,
-  getPendingRecords,
-  mergeRecordsById,
-  savePendingRecords,
-} from '../storage/pendingSyncStorage';
-import {
-  getSyncCursor,
   getSyncStatus,
   saveSyncStatus,
   setSyncCursor,
+  getSyncCursor,
 } from '../storage/syncStorage';
 import type { SyncStatus } from '../../types/api';
 import type { DashboardMetrics, HealthRecord } from '../../types/health';
-import { startOfToday, toIsoString } from '../../utils/date';
+import { toIsoString } from '../../utils/date';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-function isNetworkError(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false;
-  }
-
-  return (
-    error.message.includes('Network request failed') ||
-    error.message.includes('Failed to fetch') ||
-    error.message.includes('fetch')
-  );
-}
+const SOURCE_ID_KEY = '@healthapp/registered_source_id';
 
 export class HealthSyncService {
+  /**
+   * Ensure the health source is registered with the backend.
+   * Returns the source_id for use in sync calls.
+   * This is idempotent — re-registering returns the existing source.
+   */
+  private async ensureSourceRegistered(): Promise<string | null> {
+    // Check if we already have a cached source_id
+    const cached = await AsyncStorage.getItem(SOURCE_ID_KEY);
+    if (cached) {
+      return cached;
+    }
+
+    const platform: 'health_connect' | 'apple_health' =
+      Platform.OS === 'android' ? 'health_connect' : 'apple_health';
+
+    try {
+      const response = await registerHealthSource(platform);
+      await AsyncStorage.setItem(SOURCE_ID_KEY, response.id);
+      return response.id;
+    } catch (error) {
+      console.warn('[HealthSync] Failed to register source:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Fetch dashboard metrics — tries backend first, falls back to local provider
+   */
   async fetchDashboardMetrics(): Promise<DashboardMetrics> {
     const provider = getHealthProvider();
     if (!provider) {
@@ -50,6 +80,9 @@ export class HealthSyncService {
     return provider.fetchDashboardMetrics();
   }
 
+  /**
+   * Fetch recent records from the local health platform
+   */
   async fetchRecentRecords(limit = 50): Promise<HealthRecord[]> {
     const provider = getHealthProvider();
     if (!provider) {
@@ -59,10 +92,21 @@ export class HealthSyncService {
     return provider.fetchRecentRecords(limit);
   }
 
+  /**
+   * THE CORE SYNC METHOD — reads from Health Connect/HealthKit and pushes to backend
+   *
+   * Steps:
+   * 1. Fetch records from the local health platform provider
+   * 2. Register/retrieve the source_id from the backend
+   * 3. Transform HealthRecord[] → SyncPayloadRecord[]
+   * 4. POST /health/sync with the batch
+   * 5. Update local sync status and cursor
+   */
   async syncToBackend(): Promise<SyncStatus> {
     const previous = await getSyncStatus();
     const attemptAt = toIsoString(new Date());
 
+    // Mark as syncing
     const syncingStatus: SyncStatus = {
       ...previous,
       lastAttemptAt: attemptAt,
@@ -72,34 +116,65 @@ export class HealthSyncService {
     await saveSyncStatus(syncingStatus);
 
     try {
-      const records = await this.collectRecordsForSync();
-      const payload = records.map(record => ({
-        ...record,
-        syncedAt: toIsoString(new Date()),
+      // ── Step 1: Fetch records from Health Connect / HealthKit ──────────────
+      const provider = getHealthProvider();
+      if (!provider) {
+        throw new Error('No health platform available on this device');
+      }
+
+      const permissionStatus = await provider.getPermissionStatus();
+      if (!permissionStatus.isAuthorized) {
+        throw new Error('Health data permissions not granted. Please connect your health platform first.');
+      }
+
+      const records = await provider.fetchRecentRecords(200);
+      if (records.length === 0) {
+        const noDataStatus: SyncStatus = {
+          lastSyncedAt: attemptAt,
+          lastAttemptAt: attemptAt,
+          status: 'success',
+          inserted: 0,
+          skippedDuplicates: 0,
+          rejected: 0,
+          error: null,
+        };
+        await saveSyncStatus(noDataStatus);
+        return noDataStatus;
+      }
+
+      // ── Step 2: Ensure source is registered ───────────────────────────────
+      const sourceId = await this.ensureSourceRegistered();
+      if (!sourceId) {
+        throw new Error('Failed to register health source with backend');
+      }
+
+      // ── Step 3: Transform records to API format ───────────────────────────
+      const payload: SyncPayloadRecord[] = records.map(record => ({
+        metric_type: record.metricType,
+        value: record.value,
+        unit: record.unit,
+        recorded_at: record.startTime,
+        raw_payload: record.metadata ?? undefined,
       }));
 
-      const result = await uploadHealthRecords(payload);
-      await setSyncCursor(result.syncedAt);
-      await clearPendingRecords();
+      // ── Step 4: Push to backend ───────────────────────────────────────────
+      const result: SyncResponse = await uploadHealthRecords(sourceId, payload);
+
+      // ── Step 5: Update sync cursor and status ─────────────────────────────
+      await setSyncCursor(result.synced_at);
 
       const successStatus: SyncStatus = {
-        lastSyncedAt: result.syncedAt,
+        lastSyncedAt: result.synced_at,
         lastAttemptAt: attemptAt,
         status: 'success',
-        accepted: result.accepted,
-        updated: result.updated,
-        skipped: result.skipped,
-        conflicts: result.conflicts.length,
+        inserted: result.inserted,
+        skippedDuplicates: result.skipped_duplicates,
+        rejected: result.rejected.length,
         error: null,
       };
       await saveSyncStatus(successStatus);
       return successStatus;
     } catch (error) {
-      if (isNetworkError(error)) {
-        const records = await this.collectRecordsForSync();
-        await savePendingRecords(records);
-      }
-
       const errorStatus: SyncStatus = {
         ...previous,
         lastAttemptAt: attemptAt,
@@ -113,40 +188,14 @@ export class HealthSyncService {
   }
 
   async getSyncStatus(): Promise<SyncStatus> {
-    const status = await getSyncStatus();
-    const pending = await getPendingRecords();
-
-    if (pending.length > 0 && status.status !== 'syncing') {
-      return {
-        ...status,
-        error: status.error ?? `${pending.length} records waiting to upload`,
-      };
-    }
-
-    return status;
+    return getSyncStatus();
   }
 
-  private async collectRecordsForSync(): Promise<HealthRecord[]> {
-    const [cursor, pending, fresh] = await Promise.all([
-      getSyncCursor(),
-      getPendingRecords(),
-      this.fetchRecentRecords(100),
-    ]);
-
-    const merged = mergeRecordsById(pending, fresh);
-
-    if (!cursor) {
-      return merged;
-    }
-
-    const todayStepsId = `steps-${startOfToday().toISOString().slice(0, 10)}`;
-
-    return merged.filter(
-      record =>
-        record.id === todayStepsId ||
-        record.startTime >= cursor ||
-        (record.endTime ?? record.startTime) >= cursor,
-    );
+  /**
+   * Clear cached source ID (used on logout)
+   */
+  async clearSourceCache(): Promise<void> {
+    await AsyncStorage.removeItem(SOURCE_ID_KEY);
   }
 
   private hasMetrics(metrics: DashboardMetrics): boolean {
