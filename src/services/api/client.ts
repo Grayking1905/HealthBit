@@ -16,6 +16,14 @@ interface RequestOptions {
   authenticated?: boolean;
 }
 
+let unauthorizedHandler: (() => void | Promise<void>) | null = null;
+
+export function setUnauthorizedHandler(
+  handler: (() => void | Promise<void>) | null,
+): void {
+  unauthorizedHandler = handler;
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
@@ -37,9 +45,15 @@ export async function apiRequest<T>(
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
 
-  const payload = await response.json().catch(() => ({}));
+  const payload = (await response.json().catch(() => ({}))) as {
+    error?: string;
+  };
 
   if (!response.ok) {
+    if (response.status === 401 && unauthorizedHandler) {
+      await unauthorizedHandler();
+    }
+
     const message =
       typeof payload.error === 'string'
         ? payload.error

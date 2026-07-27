@@ -114,7 +114,13 @@ export class HealthKitProvider implements HealthDataProvider {
       return [];
     }
 
-    const [heartSample, sleepSamples] = await Promise.all([
+    const start = startOfToday();
+    const end = endOfToday();
+
+    const [stepsStats, heartSample, sleepSamples] = await Promise.all([
+      queryStatisticsForQuantity('HKQuantityTypeIdentifierStepCount', ['cumulativeSum'], {
+        filter: { date: { startDate: start, endDate: end } },
+      }),
       getMostRecentQuantitySample('HKQuantityTypeIdentifierHeartRate'),
       queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', {
         limit,
@@ -123,6 +129,20 @@ export class HealthKitProvider implements HealthDataProvider {
     ]);
 
     const records: HealthRecord[] = [];
+    const todayKey = start.toISOString().slice(0, 10);
+
+    if (stepsStats.sumQuantity?.quantity != null) {
+      records.push({
+        id: `steps-${todayKey}`,
+        metricType: 'steps',
+        category: 'activity',
+        value: stepsStats.sumQuantity.quantity,
+        unit: stepsStats.sumQuantity.unit ?? 'count',
+        source: 'healthkit',
+        startTime: toIsoString(start),
+        endTime: toIsoString(end),
+      });
+    }
 
     if (heartSample) {
       records.push({

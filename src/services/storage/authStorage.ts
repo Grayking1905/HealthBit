@@ -18,10 +18,10 @@ export async function setAuthSession(
   token: string,
   user: StoredAuthUser,
 ): Promise<void> {
-  await AsyncStorage.multiSet([
-    [AUTH_TOKEN_KEY, token],
-    [AUTH_USER_KEY, JSON.stringify(user)],
-  ]);
+  await AsyncStorage.setMany({
+    [AUTH_TOKEN_KEY]: token,
+    [AUTH_USER_KEY]: JSON.stringify(user),
+  });
 }
 
 export async function getAuthUser(): Promise<StoredAuthUser | null> {
@@ -30,7 +30,7 @@ export async function getAuthUser(): Promise<StoredAuthUser | null> {
 }
 
 export async function clearAuthSession(): Promise<void> {
-  await AsyncStorage.multiRemove([AUTH_TOKEN_KEY, AUTH_USER_KEY]);
+  await AsyncStorage.removeMany([AUTH_TOKEN_KEY, AUTH_USER_KEY]);
 }
 
 export async function isAuthenticated(): Promise<boolean> {

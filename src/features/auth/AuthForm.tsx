@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 
 import { getAuthErrorMessage, useAuth } from '../../context/AuthContext';
+import { API_BASE_URL } from '../../config/api';
 import { colors } from '../../theme/colors';
 
 interface AuthFormProps {
@@ -83,6 +84,10 @@ export function AuthForm({ mode, onToggleMode, onSuccess }: AuthFormProps) {
         onChangeText={setPassword}
         secureTextEntry
       />
+
+      {__DEV__ ? (
+        <Text style={styles.devHint}>API: {API_BASE_URL}</Text>
+      ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -164,5 +169,9 @@ const styles = StyleSheet.create({
   error: {
     color: colors.error,
     fontSize: 14,
+  },
+  devHint: {
+    color: colors.textMuted,
+    fontSize: 12,
   },
 });
