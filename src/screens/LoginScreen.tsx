@@ -22,8 +22,8 @@ export function LoginScreen({ navigation, onLogin }: LoginScreenProps) {
   const { colors } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false); 
+  const [error, setError] = useState<string | null>(null); 
 
   const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {

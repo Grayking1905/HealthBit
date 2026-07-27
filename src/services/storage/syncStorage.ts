@@ -9,9 +9,9 @@ const defaultSyncStatus: SyncStatus = {
   lastSyncedAt: null,
   lastAttemptAt: null,
   status: 'idle',
-  accepted: 0,
-  updated: 0,
-  skipped: 0,
+  inserted: 0,
+  skippedDuplicates: 0,
+  rejected: 0,
   error: null,
 };
 

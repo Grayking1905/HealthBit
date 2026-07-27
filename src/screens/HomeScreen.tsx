@@ -4,12 +4,14 @@
  */
 
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BarChart } from 'react-native-gifted-charts';
 import { CleanCard } from '../components/CleanCard';
 import { useTheme } from '../theme';
 import { typography } from '../theme/typography';
 import { mockUser } from '../data/mockData';
+import { useHealthData } from '../hooks/useHealthData';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 interface HomeScreenProps {
@@ -18,6 +20,13 @@ interface HomeScreenProps {
 
 export function HomeScreen({ navigation }: HomeScreenProps) {
   const { colors, radii } = useTheme();
+  const { metrics, isSyncing, syncNow } = useHealthData();
+
+  const chartData = (metrics.stepHistory || []).map((item) => ({
+    value: item.value,
+    label: new Date(item.date).toLocaleDateString('en-US', { weekday: 'short' }),
+    frontColor: colors.primary,
+  }));
 
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
@@ -80,6 +89,35 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
               <Text style={[styles.barLabelText, { color: colors.inkPrimary }]}>Optimal 20</Text>
               <Text style={[styles.barLabelText, { color: colors.inkPrimary }]}>Sub Optimal 7</Text>
             </View>
+          </CleanCard>
+
+          {/* Steps Chart Card */}
+          <CleanCard static style={styles.overviewCard}>
+            <View style={styles.chartHeader}>
+              <Text style={[styles.overviewTitle, { color: colors.inkPrimary }]}>Steps Overview</Text>
+              <Pressable onPress={syncNow} disabled={isSyncing} style={[styles.syncBtn, { backgroundColor: colors.canvas }]}>
+                {isSyncing ? <ActivityIndicator size="small" color={colors.primary} /> : <Text style={{color: colors.primary, fontWeight: '600'}}>Sync</Text>}
+              </Pressable>
+            </View>
+            {chartData.length > 0 ? (
+              <BarChart
+                data={chartData}
+                barWidth={22}
+                noOfSections={4}
+                barBorderRadius={4}
+                frontColor={colors.primary}
+                yAxisThickness={0}
+                xAxisThickness={0}
+                hideRules
+                isAnimated
+                spacing={16}
+                initialSpacing={10}
+                yAxisTextStyle={{ color: colors.inkSecondary, fontSize: 10 }}
+                xAxisLabelTextStyle={{ color: colors.inkSecondary, fontSize: 10 }}
+              />
+            ) : (
+              <Text style={[styles.noDataText, { color: colors.inkSecondary }]}>No step data available</Text>
+            )}
           </CleanCard>
 
           {/* 2x2 Grid */}
@@ -242,4 +280,20 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '300',
   },
+  chartHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  syncBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  noDataText: {
+    ...typography.body,
+    textAlign: 'center',
+    marginVertical: 24,
+  }
 });
