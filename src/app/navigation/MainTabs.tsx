@@ -9,6 +9,7 @@ import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/b
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { HomeScreen } from '../../screens/HomeScreen';
 import { MetricDetailScreen } from '../../screens/MetricDetailScreen';
+import { HealthDetailScreen } from '../../screens/HealthDetailScreen';
 import { TrendsScreen } from '../../screens/TrendsScreen';
 import { ConsentScreen } from '../../screens/ConsentScreen';
 import { ProfileScreen } from '../../screens/ProfileScreen';
@@ -28,6 +29,7 @@ function HomeStackNavigator() {
     <HomeStack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
       <HomeStack.Screen name="HomeOverview" component={HomeScreen} />
       <HomeStack.Screen name="MetricDetail" component={MetricDetailScreen} />
+      <HomeStack.Screen name="HealthDetail" component={HealthDetailScreen} />
     </HomeStack.Navigator>
   );
 }

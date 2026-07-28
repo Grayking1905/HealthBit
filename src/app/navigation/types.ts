@@ -20,6 +20,7 @@ export type OnboardingStackParamList = {
 export type HomeStackParamList = {
   HomeOverview: undefined;
   MetricDetail: { metric: MetricSummary };
+  HealthDetail: { metricType: string; title: string; icon: string; color: string };
 };
 
 export type TrendsStackParamList = {

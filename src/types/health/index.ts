@@ -53,8 +53,16 @@ export interface HealthRecord {
 export interface DashboardMetrics {
   steps: number | null;
   stepHistory?: { date: string; value: number }[];
+  caloriesHistory?: { date: string; value: number }[];
   heartRate: number | null;
+  heartRateHistory?: { date: string; value: number }[];
   sleepHours: number | null;
+  sleepStages?: any[]; // For sleep cycle visualization
+  sleepHistory?: { date: string; value: number }[];
+  spo2: number | null;
+  spo2History?: { date: string; value: number }[];
+  exerciseMinutes: number | null;
+  exerciseHistory?: { date: string; value: number }[];
   lastUpdated: string | null;
 }
 

@@ -152,9 +152,10 @@ router.get('/dashboard', async (req: Request, res: Response, next: NextFunction)
     const patientId = req.auth!.userId;
     const today = new Date();
     const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const sevenDaysAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-    // Fetch today's steps, latest heart rate, and latest sleep
-    const [stepsAgg, latestHeart, latestSleep] = await Promise.all([
+    // Fetch today's steps, latest heart rate, latest sleep, and 7-day histories
+    const [stepsAgg, latestHeart, latestSleep, stepHistoryRecords, caloriesHistoryRecords] = await Promise.all([
       prisma.healthRecord.aggregate({
         where: {
           patientId,
@@ -171,10 +172,30 @@ router.get('/dashboard', async (req: Request, res: Response, next: NextFunction)
         where: { patientId, metricType: 'sleep_duration' },
         orderBy: { recordedAt: 'desc' },
       }),
+      prisma.healthRecord.findMany({
+        where: { patientId, metricType: 'steps', recordedAt: { gte: sevenDaysAgo } },
+        orderBy: { recordedAt: 'asc' },
+      }),
+      prisma.healthRecord.findMany({
+        where: { patientId, metricType: 'calories_burned', recordedAt: { gte: sevenDaysAgo } },
+        orderBy: { recordedAt: 'asc' },
+      }),
     ]);
+
+    const stepHistory = stepHistoryRecords.map(r => ({
+      date: r.recordedAt.toISOString(),
+      value: Number(r.value),
+    }));
+
+    const caloriesHistory = caloriesHistoryRecords.map(r => ({
+      date: r.recordedAt.toISOString(),
+      value: Number(r.value),
+    }));
 
     res.json({
       steps: stepsAgg._sum.value ? Number(stepsAgg._sum.value) : null,
+      stepHistory,
+      caloriesHistory,
       heartRate: latestHeart ? Number(latestHeart.value) : null,
       sleepHours: latestSleep ? Number(latestSleep.value) : null,
       lastUpdated: new Date().toISOString(),

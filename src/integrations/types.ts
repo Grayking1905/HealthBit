@@ -13,7 +13,7 @@ export interface HealthDataProvider {
 
   getPermissionStatus(): Promise<HealthPermissionStatus>;
 
-  fetchDashboardMetrics(): Promise<DashboardMetrics>;
+  fetchDashboardMetrics(dataOriginFilter?: string[]): Promise<DashboardMetrics>;
 
-  fetchRecentRecords(limit?: number): Promise<HealthRecord[]>;
+  fetchRecentRecords(limit?: number, dataOriginFilter?: string[]): Promise<HealthRecord[]>;
 }

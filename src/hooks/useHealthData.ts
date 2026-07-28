@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { getHealthProvider } from '../integrations';
 import { healthSyncService } from '../services/sync/HealthSyncService';
 import type { SyncStatus } from '../types/api';
 import type { DashboardMetrics, HealthPermissionStatus } from '../types/health';
+import { getSourceById } from '../config/healthSources';
 
 interface UseHealthDataResult {
   metrics: DashboardMetrics;
@@ -14,6 +15,8 @@ interface UseHealthDataResult {
   isRefreshing: boolean;
   isSyncing: boolean;
   error: string | null;
+  selectedSourceId: string;
+  setSelectedSourceId: (id: string) => void;
   requestPermissions: () => Promise<void>;
   refresh: () => Promise<void>;
   syncNow: () => Promise<void>;
@@ -33,10 +36,21 @@ const defaultPermissionStatus: HealthPermissionStatus = {
 const emptyMetrics: DashboardMetrics = {
   steps: null,
   stepHistory: [],
+  caloriesHistory: [],
   heartRate: null,
+  heartRateHistory: [],
   sleepHours: null,
+  sleepStages: [],
+  sleepHistory: [],
+  spo2: null,
+  spo2History: [],
+  exerciseMinutes: null,
+  exerciseHistory: [],
   lastUpdated: null,
 };
+
+/** Minimum interval between fetches to prevent rapid-fire re-renders (ms) */
+const FETCH_THROTTLE_MS = 2000;
 
 export function useHealthData(): UseHealthDataResult {
   const [metrics, setMetrics] = useState<DashboardMetrics>(emptyMetrics);
@@ -55,6 +69,11 @@ export function useHealthData(): UseHealthDataResult {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedSourceId, setSelectedSourceId] = useState('all');
+
+  // Throttle: track last successful fetch time
+  const lastFetchRef = useRef<number>(0);
+  const fetchInProgressRef = useRef<boolean>(false);
 
   const loadSyncStatus = useCallback(async () => {
     const status = await healthSyncService.getSyncStatus();
@@ -62,14 +81,19 @@ export function useHealthData(): UseHealthDataResult {
   }, []);
 
   const syncNow = useCallback(async () => {
+    if (isSyncing) return; // Prevent double-sync
     setIsSyncing(true);
     try {
       const status = await healthSyncService.syncToBackend();
       setSyncStatus(status);
 
       if (status.status === 'success') {
-        const dashboardMetrics = await healthSyncService.fetchDashboardMetrics();
+        const source = getSourceById(selectedSourceId);
+        const dashboardMetrics = await healthSyncService.fetchDashboardMetrics(
+          source.packageNames ?? undefined,
+        );
         setMetrics(dashboardMetrics);
+        lastFetchRef.current = Date.now();
       }
     } catch (syncError) {
       setError(
@@ -78,9 +102,16 @@ export function useHealthData(): UseHealthDataResult {
     } finally {
       setIsSyncing(false);
     }
-  }, []);
+  }, [selectedSourceId, isSyncing]);
 
   const refresh = useCallback(async () => {
+    // Throttle: skip if another fetch is in progress or was just done
+    if (fetchInProgressRef.current) return;
+    const now = Date.now();
+    if (now - lastFetchRef.current < FETCH_THROTTLE_MS) return;
+
+    fetchInProgressRef.current = true;
+
     const provider = getHealthProvider();
     if (!provider) {
       setMetrics(emptyMetrics);
@@ -89,6 +120,7 @@ export function useHealthData(): UseHealthDataResult {
         isAuthorized: false,
         platform: 'unsupported',
       });
+      fetchInProgressRef.current = false;
       return;
     }
 
@@ -98,8 +130,12 @@ export function useHealthData(): UseHealthDataResult {
       setPermissionStatus(status);
 
       if (status.isAuthorized) {
-        const dashboardMetrics = await healthSyncService.fetchDashboardMetrics();
+        const source = getSourceById(selectedSourceId);
+        const dashboardMetrics = await healthSyncService.fetchDashboardMetrics(
+          source.packageNames ?? undefined,
+        );
         setMetrics(dashboardMetrics);
+        lastFetchRef.current = Date.now();
       } else {
         setMetrics(emptyMetrics);
       }
@@ -111,8 +147,10 @@ export function useHealthData(): UseHealthDataResult {
           ? refreshError.message
           : 'Failed to load health data',
       );
+    } finally {
+      fetchInProgressRef.current = false;
     }
-  }, [loadSyncStatus]);
+  }, [loadSyncStatus, selectedSourceId]);
 
   const requestPermissions = useCallback(async () => {
     const provider = getHealthProvider();
@@ -127,8 +165,12 @@ export function useHealthData(): UseHealthDataResult {
       setPermissionStatus(status);
 
       if (status.isAuthorized) {
-        const dashboardMetrics = await healthSyncService.fetchDashboardMetrics();
+        const source = getSourceById(selectedSourceId);
+        const dashboardMetrics = await healthSyncService.fetchDashboardMetrics(
+          source.packageNames ?? undefined,
+        );
         setMetrics(dashboardMetrics);
+        lastFetchRef.current = Date.now();
       }
     } catch (permissionError) {
       setError(
@@ -139,13 +181,16 @@ export function useHealthData(): UseHealthDataResult {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [selectedSourceId]);
 
+  // Re-fetch when source changes
   useEffect(() => {
     let isMounted = true;
 
     const load = async () => {
       setIsLoading(true);
+      // Reset throttle on source change so we always fetch fresh data
+      lastFetchRef.current = 0;
       await refresh();
       if (isMounted) {
         setIsLoading(false);
@@ -161,6 +206,8 @@ export function useHealthData(): UseHealthDataResult {
 
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
+    // Reset throttle for manual pull-to-refresh
+    lastFetchRef.current = 0;
     await refresh();
     setIsRefreshing(false);
   }, [refresh]);
@@ -173,6 +220,8 @@ export function useHealthData(): UseHealthDataResult {
     isRefreshing,
     isSyncing,
     error,
+    selectedSourceId,
+    setSelectedSourceId,
     requestPermissions,
     refresh: handleRefresh,
     syncNow,

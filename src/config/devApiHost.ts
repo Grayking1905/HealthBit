@@ -5,7 +5,7 @@ import { NativeModules, Platform } from 'react-native';
  * Find it with: ipconfig (Windows) — use the IPv4 under your Wi‑Fi adapter.
  * Set back to null when using an emulator (uses 10.0.2.2 automatically).
  */
-export const DEV_API_HOST_OVERRIDE: string | null = '192.168.137.112';
+export const DEV_API_HOST_OVERRIDE: string | null = '10.10.11.35';
 
 const DEV_PORT = 3000;
 const ANDROID_EMULATOR_HOST = '10.0.2.2';

@@ -60,24 +60,46 @@ export class HealthSyncService {
   }
 
   /**
-   * Fetch dashboard metrics — tries backend first, falls back to local provider
+   * Fetch dashboard metrics — tries backend first, falls back to local provider.
+   * When dataOriginFilter is provided, skip backend (which doesn't filter by origin)
+   * and go straight to local Health Connect with the filter applied.
    */
-  async fetchDashboardMetrics(): Promise<DashboardMetrics> {
+  async fetchDashboardMetrics(dataOriginFilter?: string[]): Promise<DashboardMetrics> {
     const provider = getHealthProvider();
     if (!provider) {
       return this.emptyMetrics();
     }
 
-    try {
-      const backendMetrics = await fetchBackendDashboard();
-      if (this.hasMetrics(backendMetrics)) {
-        return backendMetrics;
+    // If filtering by specific app, go directly to local provider
+    // because the backend doesn't store data origin info
+    if (!dataOriginFilter) {
+      try {
+        const backendMetrics = await fetchBackendDashboard();
+        if (this.hasMetrics(backendMetrics)) {
+          return {
+            ...this.emptyMetrics(),
+            ...backendMetrics,
+            stepHistory: backendMetrics.stepHistory ?? [],
+            caloriesHistory: backendMetrics.caloriesHistory ?? [],
+          };
+        }
+      } catch {
+        // Fall back to local platform metrics when backend is unavailable.
       }
-    } catch {
-      // Fall back to local platform metrics when backend is unavailable.
     }
 
-    return provider.fetchDashboardMetrics();
+    try {
+      const localMetrics = await provider.fetchDashboardMetrics(dataOriginFilter);
+      return {
+        ...this.emptyMetrics(),
+        ...localMetrics,
+        stepHistory: localMetrics.stepHistory ?? [],
+        caloriesHistory: localMetrics.caloriesHistory ?? [],
+      };
+    } catch {
+      // If local provider also fails, return safe empty state
+      return this.emptyMetrics();
+    }
   }
 
   /**
@@ -209,8 +231,17 @@ export class HealthSyncService {
   private emptyMetrics(): DashboardMetrics {
     return {
       steps: null,
+      stepHistory: [],
+      caloriesHistory: [],
       heartRate: null,
+      heartRateHistory: [],
       sleepHours: null,
+      sleepStages: [],
+      sleepHistory: [],
+      spo2: null,
+      spo2History: [],
+      exerciseMinutes: null,
+      exerciseHistory: [],
       lastUpdated: null,
     };
   }
